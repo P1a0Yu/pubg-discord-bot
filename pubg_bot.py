@@ -12,10 +12,6 @@ TRACKED_PLAYERS = ["P1a0Yu0905", "HAHAA_Uccu", "DuuuuuD____"]
 SHARD = "steam"
 HISTORY_FILE = "sent_matches.json"
 
-# 顯示模式："list"（預設，分組清單，手機/桌機都不歪）
-#           "table"（code block 表格，已修正欄寬與置中奇偶問題）
-DISPLAY_MODE = os.environ.get("DISPLAY_MODE", "list").strip().lower()
-
 MAP_NAMES = {
     "Baltic_Main": "艾倫格 (Erangel)",
     "Erangel_Main": "艾倫格 (Erangel)",
@@ -236,59 +232,6 @@ def get_telemetry_data(telemetry_url, target_names):
 # 顯示層（本次修改都在這一區，資料抓取與 telemetry 解析未動）
 # ============================================================
 
-def escape_md(text):
-    """玩家名稱含 _ * ` 等符號時，避免被 Discord 當 Markdown 解析。"""
-    s = str(text)
-    for ch in r"\*_`~|>":
-        s = s.replace(ch, "\\" + ch)
-    return s
-
-
-def player_groups(p):
-    """把一位玩家的數據依重要性分組：戰鬥 → 支援 → 狀態 → 投擲物。
-
-    投擲物的「拾取 / 丟擲」兩列合併成「拾取→丟擲」，
-    例如煙霧 6→1，一眼就知道撿了幾顆、丟了幾顆，也少佔一列。
-    """
-    return [
-        ("⚔️ 戰鬥", [
-            ("擊殺", p["kills"]),
-            ("擊倒", p["dbnos"]),
-            ("倒地", p["knocked_down"]),
-            ("傷害", int(round(p["damage"]))),
-        ]),
-        ("🛟 支援", [
-            ("救援", p["revives"]),
-            ("復活", p["recall_revive"]),
-            ("助攻", p["assists"]),
-        ]),
-        ("💊 狀態", [
-            ("打包", p["heal_pack"]),
-            ("打藥", p["boost_use"]),
-            ("回血", p["hp_recovered"]),
-        ]),
-        ("💣 投擲", [
-            ("煙霧", f"{p['smoke_picked']}→{p['smoke_used']}"),
-            ("手雷", f"{p['frag_picked']}→{p['frag_used']}"),
-            ("閃光", f"{p['flash_picked']}→{p['flash_used']}"),
-            ("藍圈", f"{p['bluezone_picked']}→{p['bluezone_used']}"),
-            ("燃燒", f"{p['molotov_picked']}→{p['molotov_used']}"),
-        ]),
-    ]
-
-
-def format_player_list(p):
-    """預設版面：每組一列，項目與數值同列，不需要對齊欄位，所以不會歪。
-
-    ⚔️ 戰鬥｜擊殺 **3** · 擊倒 **3** · 倒地 **1** · 傷害 **366**
-    """
-    lines = []
-    for title, items in player_groups(p):
-        body = " · ".join(f"{label} **{value}**" for label, value in items)
-        lines.append(f"{title}｜{body}")
-    return "\n".join(lines)
-
-
 def disp_width(text):
     """計算字串顯示寬度（全形/中文字算 2，半形字元算 1）"""
     total = 0
@@ -333,8 +276,8 @@ def format_row(cells):
 
 
 def format_player_table(p):
-    """表格版（DISPLAY_MODE=table）：保留原本的 code block 表格感，
-    但修正欄寬奇偶、統一欄數，投擲物維持拾取/丟擲兩列。
+    """原本的 code block 表格介面，只修正欄寬奇偶與統一欄數，
+    項目、順序、emoji 都維持原樣。
     """
     rows = [
         format_row(["戰鬥", "擊殺", "擊倒", "倒地", "傷害"]),
@@ -351,13 +294,6 @@ def format_player_table(p):
                     p["bluezone_used"], p["molotov_used"]]),
     ]
     return "```\n" + "\n".join(rows) + "\n```"
-
-
-def format_player(p):
-    if DISPLAY_MODE == "table":
-        return format_player_table(p)
-    return format_player_list(p)
-
 
 
 def process_and_send_match(match_id):
@@ -496,13 +432,13 @@ def process_and_send_match(match_id):
             top_revive_name = best_revive["name"]
 
     if rank == 1:
-        title = "🍗 大吉大利，今晚吃雞！｜排名 #1"
+        title = "🍗 大吉大利，今晚吃雞！｜排名#1"
         color = 16766720
     elif rank <= 5:
-        title = f"🔥 差一點吃雞！｜排名 #{rank}"
+        title = f"🔥 差一點吃雞！｜排名#{rank}"
         color = 15105570
     else:
-        title = f"💀 對戰結算｜排名 #{rank}"
+        title = f"💀 對戰結算｜排名#{rank}"
         color = 9807270
 
     fields = []
@@ -520,18 +456,21 @@ def process_and_send_match(match_id):
             badges.append("😥")
 
         badge_str = (" " + " ".join(badges)) if badges else ""
-        # 原本用盲文空白（U+2800）把「存活」推到固定位置，
-        # 但 field name 是比例字體，空白寬度因裝置而異，且 pad 數用 len()
-        # 算，含 emoji/徽章時更不準，所以每位玩家的「存活」位置都不一樣。
-        # 改成直接接在名字後面用「·」分隔，位置自然一致。
-        header_line = (
-            f"{slot_prefix} {crown_str}{escape_md(p['name'])}{badge_str}"
-            f"　·　存活 {p['survive']}"
-        )
+        left_text = f"{crown_str}{p['name']}{badge_str}"
+        # 原本 pad_count = 22 - len(left_text)：emoji 的 len() 是 1，
+        # 但顯示寬度是 2，有徽章/皇冠時「存活」位置就會偏。
+        # 改用顯示寬度，目標總寬 23 與原本截圖的位置一致。
+        pad_count = max(2, 23 - disp_width(left_text))
+        braille_pad = "\u2800" * pad_count
+        header_line = f"{slot_prefix} {left_text}{braille_pad}存活 {p['survive']}"
+        table_block = format_player_table(p)
+
+        if team_slot == len(team_stats):
+            table_block += "\n💥 傷害最高 ｜ 🌫️ 煙霧最多 ｜ 🩹 救援最多 ｜ 😥 回血破300 ｜ 👑 綜合MVP"
 
         fields.append({
-            "name": header_line[:256],
-            "value": format_player(p)[:1024],
+            "name": header_line,
+            "value": table_block,
             "inline": False
         })
 
@@ -541,20 +480,12 @@ def process_and_send_match(match_id):
         "embeds": [
             {
                 "title": title,
-                # 原本兩列塞太多資訊，手機上會折行折得很亂；
-                # 拆成三列、每列一個主題，折行位置固定。
                 "description": (
-                    f"🗺️ {map_name}　·　{mode_label}\n"
-                    f"🕐 {start_str} – {end_str} (UTC+8)\n"
-                    f"⏱️ 遊戲時間 {game_dur_str}"
+                    f"地圖：{map_name} ｜ 模式：{mode_label}\n"
+                    f"開始：{start_str} ｜ 結束：{end_str} (UTC+8) ｜ 遊戲時間：{game_dur_str}"
                 ),
                 "color": color,
-                "fields": fields,
-                # 圖例原本接在最後一位玩家的表格後面，長到折行；
-                # 移到 footer，字小一號且不干擾數據。
-                "footer": {
-                    "text": "👑 綜合MVP　💥 傷害最高　🌫️ 煙霧最多　🩹 救援最多　😥 回血破300"
-                },
+                "fields": fields
             }
         ]
     }
