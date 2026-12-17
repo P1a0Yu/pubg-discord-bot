@@ -264,9 +264,9 @@ def format_row(cells, widths, aligns):
 
 
 def format_player_table(p):
-    # 戰鬥區：統一寬度 6
-    w_combat = [6, 6, 6, 6, 6]
-    a_combat = ["left", "center", "center", "center", "center"]
+    # 戰鬥區：第 5 欄（傷害）微調寬度與靠左對齊，修正 Discord 中文字寬度誤差
+    w_combat = [6, 6, 6, 6, 4]
+    a_combat = ["left", "center", "center", "center", "left"]
     combat_head = format_row(["戰鬥", "擊殺", "擊倒", "倒地", "傷害"], w_combat, a_combat)
     combat_vals = format_row(["", p["kills"], p["dbnos"], p["knocked_down"], int(round(p["damage"]))], w_combat, a_combat)
 
@@ -276,9 +276,9 @@ def format_player_table(p):
     support_head = format_row(["支援", "救援", "復活", "助攻"], w_support, a_support)
     support_vals = format_row(["", p["revives"], p["recall_revive"], p["assists"]], w_support, a_support)
 
-    # 狀態區
-    w_status = [6, 6, 6, 6]
-    a_status = ["left", "center", "center", "center"]
+    # 狀態區：第 3 欄（回血）微調寬度與靠左對齊
+    w_status = [6, 6, 6, 4]
+    a_status = ["left", "center", "center", "left"]
     status_head = format_row(["狀態", "打包", "打藥", "回血"], w_status, a_status)
     status_vals = format_row(["", p["heal_pack"], p["boost_use"], p["hp_recovered"]], w_status, a_status)
 
