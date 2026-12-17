@@ -1,13 +1,14 @@
 import os
 import json
 import time
+import unicodedata
 import requests
 from datetime import datetime, timezone, timedelta
 
 PUBG_API_KEY = os.environ["PUBG_API_KEY"]
 DISCORD_WEBHOOK_URL = os.environ["DISCORD_WEBHOOK_URL"]
 
-TRACKED_PLAYERS = ["P1a0Yu0905", "HAHAA_Uccu","DuuuuuD____"]
+TRACKED_PLAYERS = ["P1a0Yu0905", "Flora_9v9"]
 SHARD = "steam"
 HISTORY_FILE = "sent_matches.json"
 
@@ -227,27 +228,89 @@ def get_telemetry_data(telemetry_url, target_names):
     return stats, slot_order
 
 
+def disp_width(text):
+    """計算字串顯示寬度（全形/中文字算 2，半形字元算 1）"""
+    total = 0
+    for ch in str(text):
+        if unicodedata.east_asian_width(ch) in ("F", "W"):
+            total += 2
+        else:
+            total += 1
+    return total
 
+
+def align_cell(text, width, align="center"):
+    """依顯示寬度補齊半形空白，支援 left / center / right"""
+    s = str(text)
+    w = disp_width(s)
+    if w >= width:
+        return s
+    pad = width - w
+    if align == "left":
+        return s + (" " * pad)
+    if align == "right":
+        return (" " * pad) + s
+    left_pad = pad // 2
+    right_pad = pad - left_pad
+    return (" " * left_pad) + s + (" " * right_pad)
+
+
+def format_row(cells, widths, aligns):
+    parts = [
+        align_cell(cell, width, align)
+        for cell, width, align in zip(cells, widths, aligns)
+    ]
+    return "".join(parts).rstrip()
 
 
 def format_player_table(p):
-    
-    lines = [
-        "⚔️ **戰鬥統計**",
-        f"擊殺: {p['kills']} | 擊倒: {p['dbnos']} | 倒地: {p['knocked_down']} | 傷害: {int(round(p['damage']))}",
+    # 戰鬥區：表頭 5 欄，數值列第 1 欄留空，其餘 4 欄對齊
+    w_combat = [6, 6, 6, 6, 7]
+    a_combat = ["left", "center", "center", "center", "center"]
+    combat_head = format_row(["戰鬥", "擊殺", "擊倒", "倒地", "傷害"], w_combat, a_combat)
+    combat_vals = format_row(["", p["kills"], p["dbnos"], p["knocked_down"], int(round(p["damage"]))], w_combat, a_combat)
+
+    # 支援區
+    w_support = [6, 6, 6, 6]
+    a_support = ["left", "center", "center", "center"]
+    support_head = format_row(["支援", "救援", "復活", "助攻"], w_support, a_support)
+    support_vals = format_row(["", p["revives"], p["recall_revive"], p["assists"]], w_support, a_support)
+
+    # 狀態區
+    w_status = [6, 6, 6, 7]
+    a_status = ["left", "center", "center", "center"]
+    status_head = format_row(["狀態", "打包", "打藥", "回血"], w_status, a_status)
+    status_vals = format_row(["", p["heal_pack"], p["boost_use"], p["hp_recovered"]], w_status, a_status)
+
+    # 投擲物區：表頭在上、拾取在中、丟擲在下；煙霧欄置中且支援十位數
+    w_throw = [6, 6, 6, 6, 6, 6]
+    a_throw = ["left", "center", "center", "center", "center", "center"]
+    throw_head = format_row(["", "煙霧", "手雷", "閃光", "藍圈", "燃燒"], w_throw, a_throw)
+    throw_picked = format_row(
+        ["拾取", p["smoke_picked"], p["frag_picked"], p["flash_picked"], p["bluezone_picked"], p["molotov_picked"]],
+        w_throw,
+        a_throw
+    )
+    throw_used = format_row(
+        ["丟擲", p["smoke_used"], p["frag_used"], p["flash_used"], p["bluezone_used"], p["molotov_used"]],
+        w_throw,
+        a_throw
+    )
+
+    return "\n".join([
+        "```",
+        combat_head,
+        combat_vals,
+        support_head,
+        support_vals,
+        status_head,
+        status_vals,
         "",
-        "🤝 **支援統計**",
-        f"救援: {p['revives']} | 復活: {p['recall_revive']} | 助攻: {p['assists']}",
-        "",
-        "💊 **狀態恢復**",
-        f"打包: {p['heal_pack']} | 打藥: {p['boost_use']} | 回血: {p['hp_recovered']}",
-        "",
-        "🎒 **道具統計**",
-        f"拾取  煙霧:{p['smoke_picked']} | 手雷:{p['frag_picked']} | 閃光:{p['flash_picked']} | 藍圈:{p['bluezone_picked']} | 燃燒:{p['molotov_picked']}",
-        f"丟擲  煙霧:{p['smoke_used']} | 手雷:{p['frag_used']} | 閃光:{p['flash_used']} | 藍圈:{p['bluezone_used']} | 燃燒:{p['molotov_used']}",
-    ]
-    
-    return "\n".join(lines)
+        throw_head,
+        throw_picked,
+        throw_used,
+        "```"
+    ])
 
 
 def process_and_send_match(match_id):
@@ -336,7 +399,7 @@ def process_and_send_match(match_id):
         hp_recovered = round(t_stat.get("hp_recovered", 0.0))
 
         team_stats.append({
-            "raw_order": slot_order.get(p_name, -default_idx),
+            "raw_order": slot_order.get(p_name, 999 + default_idx),
             "name": p_name,
             "kills": kills,
             "assists": assists,
@@ -361,7 +424,7 @@ def process_and_send_match(match_id):
             "molotov_used": t_stat.get("molotov_used", 0)
         })
 
-    team_stats.sort(key=lambda x: x["raw_order"], reverse=True)
+    team_stats.sort(key=lambda x: x["raw_order"])
 
     mvp_name = None
     top_dmg_name = None
@@ -399,7 +462,7 @@ def process_and_send_match(match_id):
     total_players = len(team_stats)
     for team_slot, p in enumerate(team_stats, start=1):
         slot_prefix = SLOT_BADGES.get(team_slot, f"{team_slot}.")
-        crown = " 👑" if p["name"] == mvp_name else ""
+        crown_str = "👑 " if p["name"] == mvp_name else ""
         badges = []
         if p["name"] == top_dmg_name:
             badges.append("💥")
@@ -411,17 +474,14 @@ def process_and_send_match(match_id):
             badges.append("😥")
 
         badge_str = (" " + " ".join(badges)) if badges else ""
-        left_text = f"{crown} {p['name']}{badge_str}"
+        left_text = f"{crown_str}{p['name']}{badge_str}"
         pad_count = max(2, 22 - len(left_text))
         braille_pad = "\u2800" * pad_count
-        header_line = f"{slot_prefix}{left_text}{braille_pad}存活 {p['survive']}"
+        header_line = f"{slot_prefix} {left_text}{braille_pad}存活 {p['survive']}"
         table_block = format_player_table(p)
 
         if team_slot == total_players:
             table_block += "\n💥 傷害最高 ｜ 🌫️ 煙霧最多 ｜ 🩹 救援最多 ｜ 😥 回血破300 ｜ 👑 綜合MVP"
-        else:
-            # 在非最後一人後面加入分隔線和空白
-            table_block += "\n━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
         fields.append({
             "name": header_line,
@@ -436,8 +496,8 @@ def process_and_send_match(match_id):
             {
                 "title": title,
                 "description": (
-                    f"**地圖**：{map_name} ｜ **模式**：{mode_label}\n"
-                    f"**開始**：{start_str} ｜ **結束**：{end_str} (UTC+8) ｜ **遊戲時間**：{game_dur_str}"
+                    f"地圖：{map_name} ｜ 模式：{mode_label}\n"
+                    f"開始：{start_str} ｜ 結束：{end_str} (UTC+8) ｜ 遊戲時間：{game_dur_str}"
                 ),
                 "color": color,
                 "fields": fields
