@@ -8,7 +8,7 @@ from datetime import datetime, timezone, timedelta
 PUBG_API_KEY = os.environ["PUBG_API_KEY"]
 DISCORD_WEBHOOK_URL = os.environ["DISCORD_WEBHOOK_URL"]
 
-TRACKED_PLAYERS = ["P1a0Yu0905", "Flora_9v9"]
+TRACKED_PLAYERS = ["P1a0Yu0905", "HAHAA_Uccu","DuuuuuD____"]
 SHARD = "steam"
 HISTORY_FILE = "sent_matches.json"
 
