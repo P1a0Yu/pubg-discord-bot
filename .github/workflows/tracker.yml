@@ -2,7 +2,7 @@ name: PUBG Match Tracker
 
 on:
   schedule:
-    - cron: '*/5 * * * *'  # 每 5 分鐘執行一次
+    - cron: '*/2 * * * *'  # 每 2 分鐘執行一次
   workflow_dispatch: # 也支援手動點擊測試執行
 
 permissions:
