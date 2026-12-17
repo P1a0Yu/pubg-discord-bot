@@ -1,0 +1,38 @@
+name: PUBG Match Tracker
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'  # 每 5 分鐘執行一次
+  workflow_dispatch: # 也支援手動點擊測試執行
+
+permissions:
+  contents: write # 允許腳本更新 sent_matches.json 紀錄檔
+
+jobs:
+  track:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Run PUBG tracker script
+        env:
+          PUBG_API_KEY: ${{ secrets.PUBG_API_KEY }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: python pubg_bot.py
+
+      - name: Commit updated match history
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add sent_matches.json
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update match history" && git push)
