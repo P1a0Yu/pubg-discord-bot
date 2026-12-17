@@ -242,42 +242,42 @@ def disp_width(text):
     return total
 
 
-def align_cell(text, width, align="center"):
-    """依顯示寬度補齊半形空白，支援 left / center / right"""
-    s = str(text)
-    w = disp_width(s)
-    if w >= width:
-        return s
-    pad = width - w
+FW_SPACE = "\u3000"  # 全形空白
+FW_DIGITS = str.maketrans("0123456789", "０１２３４５６７８９")
+
+# 為什麼要用全形字元排表格：
+# Discord code block 裡，中文寬度不是半形字元的 2 倍，實測約 1.67 倍
+# （截圖量測：標籤欄距約 36.5px，數值欄距約 42px）。
+# 所以用半形空白補齊時，每往右一欄就多漂移一點，越右邊越歪，
+# 欄寬調成任何整數都修不好。
+# 解法：整張表只用全形字元——中文、全形數字、全形空白寬度完全相同，
+# 每欄固定 3 個全形字元，標籤與數值必然對齊。
+CELL_W = 3   # 每欄 3 個全形字元寬
+COLUMNS = 6  # 所有分區統一 6 欄
+
+
+def fw_cell(text, align="center"):
+    """把一格轉成全形字元並補齊到 CELL_W 寬。"""
+    s = str(text).translate(FW_DIGITS)
+    pad = max(0, CELL_W - len(s))
     if align == "left":
-        return s + (" " * pad)
-    if align == "right":
-        return (" " * pad) + s
-    left_pad = pad // 2
-    right_pad = pad - left_pad
-    return (" " * left_pad) + s + (" " * right_pad)
-
-
-# 表格版欄寬必須用奇數（5）：
-# 原本用 6（偶數），中文標籤寬 4、單位數寬 1，兩者置中後中心點差半格，
-# 數值永遠偏左半格，看起來就是歪的。欄寬 5 時標籤與數值中心對齊，
-# 6 欄總寬 30，手機 code block 也放得下（原本 6 欄 × 6 = 36 太寬）。
-CELL_W = 5
-COLUMNS = 6  # 所有分區統一 6 欄，各區欄位起點才會一致
+        return s + FW_SPACE * pad
+    left = pad // 2
+    return FW_SPACE * left + s + FW_SPACE * (pad - left)
 
 
 def format_row(cells):
     cells = list(cells) + [""] * (COLUMNS - len(cells))
     parts = [
-        align_cell(cell, CELL_W, "left" if i == 0 else "center")
+        fw_cell(cell, "left" if i == 0 else "center")
         for i, cell in enumerate(cells)
     ]
-    return "".join(parts).rstrip()
+    return "".join(parts).rstrip(FW_SPACE)
 
 
 def format_player_table(p):
-    """原本的 code block 表格介面，只修正欄寬奇偶與統一欄數，
-    項目、順序、emoji 都維持原樣。
+    """原本的 code block 表格介面：項目、順序、emoji 都維持原樣，
+    只把排版字元換成全形，解決中文/半形寬度比例造成的漂移。
     """
     rows = [
         format_row(["戰鬥", "擊殺", "擊倒", "倒地", "傷害"]),
