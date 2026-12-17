@@ -242,65 +242,42 @@ def disp_width(text):
     return total
 
 
-# 為什麼要用「校準補白」排表格：
-# Discord code block 裡中文寬度約為半形字元的 1.67 倍（5/3），不是 2 倍。
-# 用固定欄寬補白時，標籤列和數值列的欄距不同，每往右一欄就多漂移一點。
-# 這裡改成：先定好每欄的目標中心位置，再依實際寬度（中文=1.67、半形=1）
-# 逐格計算要補幾個半形空白，讓標籤與數值的中心盡量落在同一位置。
-# 半形空白是最小調整單位，所以誤差上限約半個半形字元（約 4px），
-# 不會像固定欄寬那樣逐欄累積漂移。數字維持半形，介面維持原樣。
-CJK_RATIO = 5 / 3
-COL_CENTERS = [8.4 + 5.9 * i for i in range(5)]  # 以半形字元寬為單位
+# 表格排版：整表只用全形字元（中文 + 全形數字 + 全形空白）。
+# Discord code block 裡中文寬度約為半形字元的 1.67 倍而非 2 倍，
+# 混用半形數字/空白補齊會逐欄漂移；全形字元彼此寬度完全相同，
+# 每欄固定 3 個全形寬、左邊緣對齊，標籤與數值必然對齊，不會歪。
+FW_SPACE = "\u3000"  # 全形空白
+FW_DIGITS = str.maketrans("0123456789", "０１２３４５６７８９")
+CELL_W = 3   # 每欄 3 個全形字元寬
+COLUMNS = 6  # 所有分區統一 6 欄，各區欄位起點一致
 
 
-def text_width(text):
-    """Discord code block 中的實際顯示寬度（以半形字元寬為 1）。"""
-    total = 0.0
-    for ch in str(text):
-        if unicodedata.combining(ch):
-            continue
-        total += CJK_RATIO if unicodedata.east_asian_width(ch) in ("F", "W") else 1
-    return total
+def fw_cell(text):
+    """一格轉成全形字元並補齊到 CELL_W 寬，左對齊。
 
-
-def format_row(cells, left_align_last=False):
-    """一列表格：第 1 格是分類（靠左），其餘欄位中心對齊 COL_CENTERS。
-
-    left_align_last=True 時，最後一欄改成左邊緣與標籤左邊緣對齊：
-    傷害/回血是三位數，寬度（3）與中文標籤（約 3.34）接近，
-    左對齊時左右兩邊都貼齊標籤，看起來比置中整齊，
-    也和原本程式對這兩欄用 left 的設定一致。
+    左對齊讓標籤與數值的左邊緣完全貼齊：
+    擊殺　 / ３　　/ １０　/ ３６６
     """
-    out = ""
-    x = 0.0
-    for i, cell in enumerate(cells):
-        cell = str(cell)
-        if i == 0:
-            if cell:
-                out += cell
-                x += text_width(cell)
-            continue
-        if left_align_last and i == len(cells) - 1:
-            target_left = COL_CENTERS[i - 1] - CJK_RATIO  # 標籤寬 2 個中文字
-            pad = max(1, round(target_left - x))
-        else:
-            pad = max(1, round(COL_CENTERS[i - 1] - text_width(cell) / 2 - x))
-        out += " " * pad + cell
-        x += pad + text_width(cell)
-    return out.rstrip()
+    s = str(text).translate(FW_DIGITS)
+    return s + FW_SPACE * max(0, CELL_W - len(s))
+
+
+def format_row(cells):
+    cells = list(cells) + [""] * (COLUMNS - len(cells))
+    return "".join(fw_cell(cell) for cell in cells).rstrip(FW_SPACE)
 
 
 def format_player_table(p):
     """原本的 code block 表格介面：項目、順序、emoji 都維持原樣，
-    數字半形，只把補白方式改成依實際寬度校準。
+    數字改全形並左邊緣對齊。
     """
     rows = [
         format_row(["戰鬥", "擊殺", "擊倒", "倒地", "傷害"]),
-        format_row(["", p["kills"], p["dbnos"], p["knocked_down"], int(round(p["damage"]))], left_align_last=True),
+        format_row(["", p["kills"], p["dbnos"], p["knocked_down"], int(round(p["damage"]))]),
         format_row(["支援", "救援", "復活", "助攻"]),
         format_row(["", p["revives"], p["recall_revive"], p["assists"]]),
         format_row(["狀態", "打包", "打藥", "回血"]),
-        format_row(["", p["heal_pack"], p["boost_use"], p["hp_recovered"]], left_align_last=True),
+        format_row(["", p["heal_pack"], p["boost_use"], p["hp_recovered"]]),
         "",
         format_row(["", "煙霧", "手雷", "閃光", "藍圈", "燃燒"]),
         format_row(["拾取", p["smoke_picked"], p["frag_picked"], p["flash_picked"],
