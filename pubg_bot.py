@@ -8,7 +8,7 @@ from datetime import datetime, timezone, timedelta
 PUBG_API_KEY = os.environ["PUBG_API_KEY"]
 DISCORD_WEBHOOK_URL = os.environ["DISCORD_WEBHOOK_URL"]
 
-TRACKED_PLAYERS = ["P1a0Yu0905", "HAHAA_Uccu","DuuuuuD____"]
+TRACKED_PLAYERS = ["P1a0Yu0905", "HAHAA_Uccu", "DuuuuuD____"]
 SHARD = "steam"
 HISTORY_FILE = "sent_matches.json"
 
@@ -264,23 +264,26 @@ def format_row(cells, widths, aligns):
 
 
 def format_player_table(p):
-    # 戰鬥區：表頭 5 欄，數值列第 1 欄留空，其餘 4 欄對齊
-    w_combat = [6, 6, 6, 6, 7]
+    # 戰鬥區：微調表頭與數值列的前導寬度，抵銷 Discord 中文字寬度略窄的誤差
+    w_combat_head = [6, 6, 6, 6, 6]
+    w_combat_vals = [5, 5, 5, 5, 6]
     a_combat = ["left", "center", "center", "center", "center"]
-    combat_head = format_row(["戰鬥", "擊殺", "擊倒", "倒地", "傷害"], w_combat, a_combat)
-    combat_vals = format_row(["", p["kills"], p["dbnos"], p["knocked_down"], int(round(p["damage"]))], w_combat, a_combat)
+    combat_head = format_row(["戰鬥", "擊殺", "擊倒", "倒地", "傷害"], w_combat_head, a_combat)
+    combat_vals = format_row(["", p["kills"], p["dbnos"], p["knocked_down"], int(round(p["damage"]))], w_combat_vals, a_combat)
 
     # 支援區
-    w_support = [6, 6, 6, 6]
+    w_support_head = [6, 6, 6, 6]
+    w_support_vals = [5, 5, 5, 5]
     a_support = ["left", "center", "center", "center"]
-    support_head = format_row(["支援", "救援", "復活", "助攻"], w_support, a_support)
-    support_vals = format_row(["", p["revives"], p["recall_revive"], p["assists"]], w_support, a_support)
+    support_head = format_row(["支援", "救援", "復活", "助攻"], w_support_head, a_support)
+    support_vals = format_row(["", p["revives"], p["recall_revive"], p["assists"]], w_support_vals, a_support)
 
     # 狀態區
-    w_status = [6, 6, 6, 7]
+    w_status_head = [6, 6, 6, 6]
+    w_status_vals = [5, 5, 5, 6]
     a_status = ["left", "center", "center", "center"]
-    status_head = format_row(["狀態", "打包", "打藥", "回血"], w_status, a_status)
-    status_vals = format_row(["", p["heal_pack"], p["boost_use"], p["hp_recovered"]], w_status, a_status)
+    status_head = format_row(["狀態", "打包", "打藥", "回血"], w_status_head, a_status)
+    status_vals = format_row(["", p["heal_pack"], p["boost_use"], p["hp_recovered"]], w_status_vals, a_status)
 
     # 投擲物區：表頭在上、拾取在中、丟擲在下；煙霧欄置中且支援十位數
     w_throw = [6, 6, 6, 6, 6, 6]
